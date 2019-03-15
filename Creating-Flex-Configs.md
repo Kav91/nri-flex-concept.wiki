@@ -1,5 +1,5 @@
 Flex configurations are all defined by a yaml file.
-The easiest way to kick start learning is to check the existing configs under [/examples](https://github.com/kav91/nri-flex-concept/tree/master/examples).
+The easiest way to kick start learning is to check the existing example configs in the repo.
 
 As this is a typical yaml file, wherever defining an array of multiples is possible is most definitely useable. This allows you to easily run multiple apis, commands, prometheus exporters, or database / jmx queries etc. You can even do a mix of all of those things in a single config file.
 
