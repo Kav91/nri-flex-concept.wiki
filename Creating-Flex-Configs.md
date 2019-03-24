@@ -86,6 +86,18 @@ apis:
     url: todos/2
 ```
 
+POST / PUT
+```
+---
+name: httpPostExample 
+apis: 
+  - name: httpPost
+    url: https://jsonplaceholder.typicode.com/posts
+    method: POST
+    payload: > 
+      {"title": "foo","body": "bar","userId": 1}
+```
+
 
 ***
 
