@@ -4,6 +4,7 @@ The below functions are available under each defined api:
 * [start_key](#start_key) Start processing data at a different point in your payload
 * [cache](#cache) Reuse output from something previously run eg. a command or url
 * [store_lookups](#store_lookups) Store some values to be used as a lookup in a subsequent request
+* [store_variables](#store_variables) Store variables to reuse in any subsequent url, cmd, jmx query etc.
 * [strip_keys](#strip_keys) Strip keys from a payload
 * [lazy_flatten](#lazy_flatten) Lazy flatten a payload
 * [sample_keys](#sample_keys) Create samples out of nested objects
@@ -19,6 +20,8 @@ The below functions are available under each defined api:
 * [metric_parser](#metric_parser) For setting metrics to be RATEs or DELTAs
 * [value_parser](#value_parser) Use regex to find a key, and use regex again to pluck a value
 * [pluck_numbers](#pluck_numbers) Pluck all numbers out, if not found leave value as is
+* [math](#math) Perform math operations with or without the current data set
+* [timestamp](#timestamp) Apply timestamps anywhere in configs, and add or subtract to timestamps as well
 
 ```
 ---
@@ -217,10 +220,10 @@ apis:
     replace_keys:
       os: operatingSystem # replaces os > operatingSystem
 ```
+
 #### rename_samples
 
-Using regex to find a key, if found rename to have a different sample name.
-As below eg. if "db" key is found, rename to redisDbSample, if "cmd" is found, rename to redisCmdSample
+Using regex to find a key, if found rename to have a different sample name. As below eg. if "db" key is found, rename to redisDbSample, if "cmd" is found, rename to redisCmdSample.
 
 ```
 ---
@@ -375,3 +378,50 @@ apis:
     value_parser:
       time: "[0-9]+" # use regex to find any time values, and pluck the first found integer out with the value_parser
 ```
+
+#### store_variables
+Store variables from any execution point, and reuse in any subsequent url, command, query etc.
+
+```
+---
+name: dummyFlex
+apis: 
+  - name: todo
+    url: https://jsonplaceholder.typicode.com/todos/2
+    store_variables:
+      storedId: userId ### store the userId from this response into storedId
+  - name: user
+    url: https://jsonplaceholder.typicode.com/users/${var:storedId}  ### query the user route with the previously stored userId which is storedId
+```
+#### math
+
+Perform math operations with or without current data set.
+[See full example here](https://github.com/newrelic/nri-flex/blob/master/examples/flexConfigs/ping-url.yml)
+
+```
+name: nginxFlex
+apis:
+  - name: nginxStub
+    url: http://127.0.0.1/nginx_status
+    rename_keys:
+      "Active connections": "net.connectionsActive"
+    pluck_numbers: true
+    math: ### <- here, the key will become the new metric key, the attributes wrapped in ${attribute} can be from any existing attributes, or you can use your own numbers too
+      net.connectionsDroppedPerSecond: ${net.connectionsAcceptedPerSecond} - ${net.handledPerSecond}
+..........
+```
+
+#### timestamp
+
+Apply timestamps anywhere in your config, and subtract or add to them.
+eg. apply the below anywhere in your config.
+```
+"${timestamp:ms}" current timestamp in milliseconds
+"${timestamp:ms-5000}" subtract 5000 from current timestamp in milliseconds
+"${timestamp:ms+10000}" add 10000 to current timestamp in milliseconds
+
+```
+Supports:
+* "ms" - milliseconds
+* "s" - seconds
+* "ns" - nanoseconds
