@@ -1,21 +1,22 @@
 Flex configurations are all defined by a yaml file.
-The easiest way to kick start learning is to check the existing example configs in the repo.
+The easiest way to kick start learning is to check the existing configs under [/examples](https://github.com/Kav91/nri-flex-concept/tree/master/examples).
 
 As this is a typical yaml file, wherever defining an array of multiples is possible is most definitely useable. This allows you to easily run multiple apis, commands, prometheus exporters, or database / jmx queries etc. You can even do a mix of all of those things in a single config file.
 
 Viewing the internal/load/load.go file, can be a useful reference to some, to see all the available config options which have inline comments.
 
 ### Options
-- [commands](#commands)
-- [http](#http)
+- [commands](#commands) Run any standard commands
+- [net dial](#net-dial) Can be used for port testing or sending messages and processing the response
+- [http](#http) General http requests
 - [database queries](#database-queries)
-- [jmx queries](#jmx-queries)
-- [using prometheus exporters](https://github.com/kav91/nri-flex-concept/wiki/Prometheus-Integrations-(Exporters))
+- [jmx queries](#jmx-queries) Uses nrjmx to send JMX requests which will be processed after
+- [using prometheus exporters](https://github.com/Kav91/nri-flex-concept/wiki/Prometheus-Integrations-(Exporters))
 
 ### Further Configuration
 
-#### [Available functions to manipulate and tidy up your output](https://github.com/kav91/nri-flex-concept/wiki/Functions)
-#### [Metric Parser for Rate & Delta Support](https://github.com/kav91/nri-flex-concept/wiki/Functions#metric_parser)
+#### [Available functions to manipulate and tidy up your output](https://github.com/Kav91/nri-flex-concept/wiki/Functions)
+#### [Metric Parser for Rate & Delta Support](https://github.com/Kav91/nri-flex-concept/wiki/Functions#metric_parser)
 #### [Global Config](#global-config-that-is-passed-down)
 #### [Setting Custom Attributes](#custom-attributes)
 #### Environment variables can be used throughout any Flex config files by simply using a double dollar sign eg. $$MY_ENVIRONMENT_VAR.
@@ -47,19 +48,52 @@ apis:
 "set_header"        // manually set header column names (used when split is is set to horizontal)
 "group_by"          // group by character
 "regex"             // process SplitBy as regex (true/false)
+"line_limit"        // stop processing at this line number
 "row_header"        // start the row header at a different line (integer, used when split is horizontal)
 "row_start"         // start creating samples from this line number, to be used with SplitBy
 "ignore_output"     // ignore command output - useful chaining commands together
-"custom_attributes"  // set additional custom attributes
+"custom_attributes" // set additional custom attributes
+"line_end"          // stop processing at this line number
+"timeout"           // when to timeout command in milliseconds (default 10s)
+"dial"              // address to dial
+"network"           // network to use (default tcp) (currently only used for dial)
+
 ```
 See the redis example for a typical split, and look at the "df" command example for a horizontal split by example.
 
 ***
 
+### Net Dial
+
+Dial is a parameter used under commands.
+
+port test eg.
+```
+name: portTestFlex
+apis: 
+  - timeout: 1000 ### default 1000 ms increase if you'd like
+    commands:
+    - dial: "google.com:80"
+```
+
+sending a message and processing the output eg.
+```
+---
+name: redisFlex
+apis: 
+  - name: redis
+    commands: 
+      - dial: 127.0.0.1:6379
+        run: "info\r\n"
+        split_by: ":"
+```
+
+
 
 ### HTTP
 
 Simple example, we can easily set multiple urls, or endpoints, and use the global setting to set the base url. Alternatively you could just have full urls defined for each.
+Supports GET, POST & PUT methods.
 
 ```
 ---
@@ -71,6 +105,11 @@ global: ### can set global parameters or nested beneath each API set under apis,
       myHeader: myValue
     user: hi
     pass: bye
+    tls_config: # can be set globally to apply to all calls beneath
+      insecure_skip_verify: true
+      # ca: "/path/to/ca/file.crt"
+      # min_version: 0
+      # max_version: 0
 custom_attributes: # applies to all apis
   myCustAttr: myCustVal
 apis: 
@@ -84,6 +123,13 @@ apis:
     pass: myPass
   - event_type: httpSample
     url: todos/2
+    tls_config:
+      enable: true # enable needs to be used if wanting to use the nested option
+      insecure_skip_verify: true
+      # ca: "/path/to/ca/file.crt"
+      # min_version: 0
+      # max_version: 0
+
 ```
 
 POST / PUT
@@ -98,6 +144,31 @@ apis:
       {"title": "foo","body": "bar","userId": 1}
 ```
 
+TLS Config
+
+```
+---
+name: httpExample
+global: ### can set global parameters or nested beneath each API set under apis, nested will override the global setting for that api endpoint, 
+        ### useful for different auth mechanisms per endpoint
+    base_url: https://jsonplaceholder.typicode.com/ ### if used, the URLs built under apis will be, base_url (from global) + url (from API)
+    tls_config: # all subsequent calls will inherit this unless overriden
+      insecure_skip_verify: true 
+      # ca: "/path/to/ca/file.crt"
+      # min_version: 0
+      # max_version: 0
+apis: 
+  - event_type: httpSample
+    url: todos/1
+    custom_attributes:
+      nestedCustAttr: nestedCustVal # nested custom attributes specific to each api
+    tls_config:
+      enable: true # <- this flag required if overriding global
+      insecure_skip_verify: true
+      # ca: "/path/to/ca/file.crt"
+      # min_version: 0
+      # max_version: 0
+```
 
 ***
 
@@ -142,7 +213,7 @@ apis:
 ### JMX Queries
 
 - Flex is able to utilise [nrjmx](https://github.com/newrelic/nrjmx) to run any JMX queries you need.
-- A copy of the nrjmx jar file is kept [here](https://github.com/kav91/nri-flex-concept/tree/master/nrjmx)
+- A copy of the nrjmx jar file is kept [here](https://github.com/Kav91/nri-flex-concept/tree/master/nrjmx)
 
 #### JMX options available are:
 ```
