@@ -19,9 +19,12 @@ The below functions are available under each defined api:
 * [sub_parse](#sub_parse) Sub parse a nested value
 * [metric_parser](#metric_parser) For setting metrics to be RATEs or DELTAs
 * [value_parser](#value_parser) Use regex to find a key, and use regex again to pluck a value
+* [value_transformer](#value_transformer) Use regex to find a key, and then transform the value
 * [pluck_numbers](#pluck_numbers) Pluck all numbers out, if not found leave value as is
 * [math](#math) Perform math operations with or without the current data set
 * [timestamp](#timestamp) Apply timestamps anywhere in configs, and add or subtract to timestamps as well
+* [split_objects](#split_objects) Split an object that has nested objects
+* [lookup_file](#lookup_file) Supply a json file containing an array of objects, to dynamically substitute into config(s)
 
 ```
 ---
@@ -89,6 +92,36 @@ apis:
     start_key:
       - _all
       - total
+```
+
+With commands
+```
+---
+name: commandCache
+apis: 
+  - name: getHost
+    commands: 
+      - run: echo "zHost:$(hostname)"
+        split_by: ":"
+  - name: abc
+    cache: getHost
+```
+
+From URL output, to commands
+
+```
+### see the full example in the repo: examples/flexConfigs/nginx-opensource-stub-example.yml
+
+name: nginxFlex
+apis:
+  - name: nginxStub
+    url: http://127.0.0.1/nginx_status
+  - name: nginx
+    merge: NginxSample
+    commands:
+      - cache: http://127.0.0.1/nginx_status
+        split_by: ": "
+        line_end: 1
 ```
 
 #### store_lookups
@@ -363,6 +396,22 @@ apis:
       time: "[0-9]+" # use regex to find any time values, and pluck the first found integer out with the value_parser
 ```
 
+#### value_transformer
+eg. Transform the value of a key, called "key" where the value is "world" to "hello-world"
+
+key: world -> key: hello-world
+
+```
+---
+name: dummy
+apis: 
+  - event_type: myEventSample
+    url: http://127.0.0.1:8887/test
+    value_transformer:
+      key: hello-${value} 
+## value is already world, so we can substitute it back in, which would now equal "key": "hello-world"
+```
+
 #### pluck_numbers
 Any values that contain numbers, are automatically plucked out. If no number found, the value is left as is.
 
@@ -425,3 +474,152 @@ Supports:
 * "ms" - milliseconds
 * "s" - seconds
 * "ns" - nanoseconds
+
+#### split_objects
+
+Split an object that has nested objects.
+eg. You receive a payload that looks like below
+```
+{
+    "hg.nginx.org": {
+        "processing": 0,
+        "requests": 204,
+        "responses": {
+            "1xx": 0,
+            "2xx": 191,
+            "3xx": 12,
+            "4xx": 1,
+            "5xx": 0,
+            "total": 204
+        },
+        "discarded": 0,
+        "received": 45310,
+        "sent": 2913986
+    },
+    "trac.nginx.org": {
+        "processing": 0,
+        "requests": 278,
+        "responses": {
+            "1xx": 0,
+            "2xx": 185,
+            "3xx": 84,
+            "4xx": 2,
+            "5xx": 6,
+            "total": 277
+        },
+        "discarded": 1,
+        "received": 65422,
+        "sent": 2825682
+    }
+}
+```
+The following config can split these neatly for you.
+
+```
+name: splitObjectExample
+apis:
+  - event_type: NginxEndpointSample
+    url: http://demo.nginx.com/api/3/http/server_zones
+    split_objects: true
+```
+
+Output:
+
+```
+{
+  "name": "com.newrelic.nri-flex",
+  "protocol_version": "2",
+  "integration_version": "0.6.0-pre",
+  "data": [
+    {
+      "metrics": [
+        {
+          "discarded": 0,
+          "event_type": "NginxEndpointSample",
+          "integration_name": "com.newrelic.nri-flex",
+          "integration_version": "0.6.0-pre",
+          "processing": 0,
+          "received": 54808,
+          "requests": 250,
+          "responses.1xx": 0,
+          "responses.2xx": 236,
+          "responses.3xx": 13,
+          "responses.4xx": 1,
+          "responses.5xx": 0,
+          "responses.total": 250,
+          "sent": 3357038,
+          "split.id": "hg.nginx.org"
+        },
+        {
+          "discarded": 1,
+          "event_type": "NginxEndpointSample",
+          "integration_name": "com.newrelic.nri-flex",
+          "integration_version": "0.6.0-pre",
+          "processing": 0,
+          "received": 71475,
+          "requests": 324,
+          "responses.1xx": 0,
+          "responses.2xx": 213,
+          "responses.3xx": 99,
+          "responses.4xx": 2,
+          "responses.5xx": 9,
+          "responses.total": 323,
+          "sent": 3292360,
+          "split.id": "trac.nginx.org"
+        },
+        {
+          "event_type": "flexStatusSample",
+          "flex.ConfigsProcessed": 1,
+          "flex.EventCount": 2,
+          "flex.EventDropCount": 0,
+          "flex.NginxEndpointSample": 2
+        }
+      ],
+      "inventory": {},
+      "events": []
+    }
+  ]
+}
+```
+
+#### lookup_file
+
+Supply a json file containing an array of objects, to dynamically substitute into config(s)
+This will generate a separate config file dynamically for each object within the array, and substitute the variables in with the below helper substitutions.
+
+eg. ${lf:addr} expects there to be an "addr" attribute in the object
+
+config example:
+```
+name: portTestWithLookup
+lookup_file: testLookup.json ### location of lookup file
+apis: 
+  - name: portTest
+    timeout: 1000 ### default 1000 ms increase if you'd like
+    commands:
+      - dial: ${lf:addr}
+    custom_attributes: ### add some additional attributes if you'd like
+      name: ${lf:name}
+      abc: ${lf:abc}
+```
+
+testLookup.json could be for eg.
+```
+ [
+     {
+         "name":"google.com",
+         "addr":"google.com:80",
+         "abc":"def"
+     },
+     {
+         "name":"yahoo",
+         "addr":"yahoo.com:80",
+         "abc":"zyx"
+     },
+     {
+         "name":"redis",
+         "addr":"localhost:6379",
+         "abc":"efg"
+     }
+ ]
+```
